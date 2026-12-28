@@ -52,6 +52,8 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
 .top-actions{display:flex;gap:6px}.top-actions .iconbtn{font-size:11px;font-weight:800;padding:0 9px}.tutorial-panel{padding:10px 14px;border:1px solid #725e36;border-radius:var(--radius-md);background:var(--surface);flex:0 0 auto}.tutorial-top{display:flex;justify-content:space-between;align-items:center;color:var(--gold);font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.tutorial-top button{height:30px}.tutorial-panel p{margin:5px 0;font-size:15px;font-weight:750;line-height:1.35}.tutorial-mode .scoreline,.tutorial-mode .challenge,.tutorial-mode .tray,.tutorial-mode .hint,.tutorial-mode .guessbox,.tutorial-mode .game-actions,.tutorial-mode #mute,.tutorial-mode #howButton{display:none!important}.tutorial-mode .arena-wrap{height:min(48svh,calc((100vw - 32px)*1.25));min-height:100px}.tutorial-mode .power-controls{display:grid!important}.tutorial-mode .power-option:disabled{cursor:default;opacity:.5}.tutorial-mode .power-option.selected:disabled{opacity:1}.tutorial-mode .tutorial-panel{display:block}.tutorial-extra{display:grid;gap:8px;flex:0 0 auto}.tutorial-extra .guessbox{display:block!important}.tutorial-extra .mainbtn{height:44px}
 .tutorial-mode:not(.power-lesson) .power-controls,.tutorial-extra .guessbox.hidden{display:none!important}.start-how{width:100%;margin-top:10px}
 .tutorial-mode .tutorial-extra .guessbox:not(.hidden){display:block!important}
+.arena-wrap canvas{touch-action:none;pointer-events:auto;user-select:none;-webkit-user-select:none}
+.arena-wrap:after{pointer-events:none}
 .top-actions .iconbtn{width:44px;height:44px;min-width:44px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:17px}
 .replay-icon{font-weight:850}.top{height:44px;flex-basis:44px}
 #replayDialog{width:min(360px,calc(100% - 36px));padding:24px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);color:var(--ink);box-shadow:0 20px 70px #0009}
@@ -309,13 +311,21 @@ function tutorialArrow(){
 }
 canvas.addEventListener('pointerdown',e=>{
  if(!tutorial.active)return;e.stopImmediatePropagation();const u=tutorial,s=lessons[u.stage],p=pos(e),b=u.balls[1];
- if(s.kind==='throw'&&!u.waiting&&Math.hypot(p.x-b.x,p.y-b.y)<R*1.8){u.drag=p;canvas.setPointerCapture(e.pointerId);e.preventDefault()}
+ if(s.kind==='throw'&&!u.waiting&&!u.drag&&Math.hypot(p.x-b.x,p.y-b.y)<R*1.8){
+  u.drag={id:e.pointerId,start:p,current:p};canvas.setPointerCapture(e.pointerId);e.preventDefault();
+ }
 },true);
-canvas.addEventListener('pointermove',e=>{if(tutorial.active){e.stopImmediatePropagation();if(tutorial.drag){tutorial.drag=pos(e);e.preventDefault()}}},true);
+canvas.addEventListener('pointermove',e=>{if(tutorial.active){e.stopImmediatePropagation();if(tutorial.drag&&tutorial.drag.id===e.pointerId){tutorial.drag.current=pos(e);e.preventDefault()}}},true);
 canvas.addEventListener('pointerup',e=>{
- if(!tutorial.active)return;e.stopImmediatePropagation();if(tutorial.drag){const p=pos(e);if(Math.abs(p.y-tutorial.drag.y)>12)tutorialLaunch();else tutorial.drag=null;e.preventDefault()}
+ if(!tutorial.active)return;e.stopImmediatePropagation();
+ if(tutorial.drag&&tutorial.drag.id===e.pointerId){
+  const p=pos(e),start=tutorial.drag.start;
+  if(Math.abs(p.y-start.y)>12)tutorialLaunch();else tutorial.drag=null;
+  e.preventDefault();
+ }
 },true);
-canvas.addEventListener('pointercancel',()=>{tutorial.drag=null},true);
+canvas.addEventListener('pointercancel',e=>{if(tutorial.drag&&tutorial.drag.id===e.pointerId)tutorial.drag=null},true);
+canvas.addEventListener('lostpointercapture',e=>{if(tutorial.drag&&tutorial.drag.id===e.pointerId)tutorial.drag=null});
 $('tutorialSkip').onclick=()=>endTutorial();
 $('howButton').onclick=requestTutorial;
 $('confirmReplay').onclick=()=>{closeReplay();beginTutorial()};
