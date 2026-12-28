@@ -84,10 +84,9 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
 #replayDialog::backdrop{background:#030812bd;backdrop-filter:blur(6px)}
 #replayDialog h2{margin:0;font-size:23px;letter-spacing:-.04em}#replayDialog p{color:var(--muted);margin:8px 0 20px}.replay-actions{display:grid;gap:8px}
 .card{position:relative}.card .replay-icon{position:absolute;right:10px;top:10px;width:44px;height:44px;min-width:44px;border-radius:50%;font-size:17px;font-weight:850;background:var(--surface);border:1px solid var(--line)}
-.vibration-test{width:100%;margin-top:10px}.vibration-status{font-size:12px;color:var(--muted);margin:6px 0 0;line-height:1.4}.vibration-status:empty{display:none}
 </style>
 <div class="modal" id="modal">
- <section class="card" id="startCard"><h1>HEAVY<br><em>GUESS</em></h1><p>Read the impact. Feel the weight. Make your call.</p><div class="how"><div><b>01</b>Drag back. Release to launch.</div><div><b>02</b>Watch how each ball moves.</div><div><b>03</b>Guess the hidden weight.</div></div><button class="mainbtn" id="begin">Play</button><button class="secondary vibration-test" id="testVibration">Test vibration</button><div class="vibration-status" id="vibrationStatus" role="status"></div></section>
+ <section class="card" id="startCard"><h1>HEAVY<br><em>GUESS</em></h1><p>Read the impact. Feel the weight. Make your call.</p><div class="how"><div><b>01</b>Drag back. Release to launch.</div><div><b>02</b>Watch how each ball moves.</div><div><b>03</b>Guess the hidden weight.</div></div><button class="mainbtn" id="begin">Play</button></section>
  <section class="card hidden" id="resultCard"><div class="shotlabel" id="resultTitle">THE MYSTERY WEIGHED</div><div class="scale-art" id="scaleArt" aria-hidden="true"><div class="scale-post"></div><div class="scale-beam"><i></i><i></i></div><div class="scale-base"></div></div><div class="resultnum" id="reveal">—</div><div class="resultkg">kilograms</div><div class="resultpoints" id="points">+0 points</div><div class="resultsub" id="resultsub"></div><div class="endbuttons"><button class="mainbtn" id="next">Next round</button></div></section>
  <section class="card hidden" id="finalCard">
   <div class="shotlabel" id="finalLabel">Final score</div>
@@ -104,12 +103,6 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
 (()=>{'use strict';
 const canvas=document.getElementById('arena'),ctx=canvas.getContext('2d'),W=720,H=900,R=38,DT=1/120,SPEED=565;
 const $=id=>document.getElementById(id);let seed=1,rng,round=0,score=0,best=0,mysteryW=1,weights=[],shotsThrown=0,balls=[],phase='start',drag=null,last=0,acc=0,elapsed=0,quiet=0,flash=0,sparks=[],muted=false,audio=null,challengeScore=null;
-$('testVibration').addEventListener('click',()=>{
- const status=$('vibrationStatus');
- if(typeof navigator.vibrate!=='function'){status.textContent='This browser does not support web vibration.';return}
- try{const accepted=navigator.vibrate(250);status.textContent=accepted?'Vibration requested. Did you feel it?':'The browser declined the vibration request.'}
- catch(e){status.textContent='The browser could not request vibration.'}
-});
 try{best=Number(localStorage.getItem('heavyGuessPowerBest')||0)}catch(e){}
 const speeds={Soft:340,Medium:SPEED,Hard:760};let power='Medium',usedPowers=[];
 let roundPoints=[],startingBest=best,totalFrame=0,totalAnimating=false;
@@ -288,7 +281,7 @@ let skippingMotion=false,lastHaptic=-Infinity;
 function impactHaptic(){
  if(skippingMotion)return;
  const now=performance.now();if(now-lastHaptic<120)return;lastHaptic=now;
- try{if(typeof navigator.vibrate==='function')navigator.vibrate(35)}catch(e){}
+ try{if(typeof navigator.vibrate==='function')navigator.vibrate(100)}catch(e){}
 }
 function thud(x,y,speed){
  const now=performance.now();thudMark={x,y,born:now,amount:Math.min(1,speed/650)};
