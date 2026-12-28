@@ -32,6 +32,14 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
 .power-controls .power-option.selected{background:linear-gradient(145deg,#3d3321,#29251d);border-color:#997b45;color:var(--gold-bright);box-shadow:0 0 12px #e8bd681c}
 .power-controls .power-option:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 </style>
+<style>
+.share-preview{margin:14px 0;padding:12px;border:1px solid var(--line);border-radius:var(--radius-md);background:#0b1625;text-align:left}
+.share-preview pre{font:600 12px/1.55 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);margin:8px 0 0;max-height:120px;overflow:auto}
+.share-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.share-actions button{min-width:0;height:44px}
+.share-note,.duel-result{font-size:12px;line-height:1.4;color:var(--gold-bright);margin:8px 0}
+#manualShare{width:100%;min-height:100px;background:#0b1625;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px;font:12px/1.5 system-ui}
+#resultCard{max-height:calc(100svh - 36px);overflow:auto}
+</style>
 </head>
 <body>
 <main class="app">
@@ -61,13 +69,58 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
 #replayDialog h2{margin:0;font-size:23px;letter-spacing:-.04em}#replayDialog p{color:var(--muted);margin:8px 0 20px}.replay-actions{display:grid;gap:8px}
 .card{position:relative}.card .replay-icon{position:absolute;right:10px;top:10px;width:44px;height:44px;min-width:44px;border-radius:50%;font-size:17px;font-weight:850;background:var(--surface);border:1px solid var(--line)}
 </style>
-<div class="modal" id="modal"><section class="card" id="startCard"><h1>HEAVY<br><em>GUESS</em></h1><p>Read the impact. Feel the weight. Make your call.</p><div class="how"><div><b>01</b>Drag back. Release to launch.</div><div><b>02</b>Watch how each ball moves.</div><div><b>03</b>Guess the hidden weight.</div></div><button class="mainbtn" id="begin">Play</button></section><section class="card hidden" id="resultCard"><div class="shotlabel" id="resultTitle">THE MYSTERY WEIGHED</div><div class="scale-art" id="scaleArt" aria-hidden="true"><div class="scale-post"></div><div class="scale-beam"><i></i><i></i></div><div class="scale-base"></div></div><div class="resultnum" id="reveal">—</div><div class="resultkg">kilograms</div><div class="resultpoints" id="points">+0 points</div><div class="resultsub" id="resultsub"></div><div class="endbuttons"><button class="secondary hidden" id="challengeBtn">Challenge a friend ↗</button><button class="mainbtn" id="next">Next round</button></div></section></div><div class="toast" id="toast"></div><canvas id="confetti" class="hidden" aria-hidden="true"></canvas>
+<div class="modal" id="modal"><section class="card" id="startCard"><h1>HEAVY<br><em>GUESS</em></h1><p>Read the impact. Feel the weight. Make your call.</p><div class="how"><div><b>01</b>Drag back. Release to launch.</div><div><b>02</b>Watch how each ball moves.</div><div><b>03</b>Guess the hidden weight.</div></div><button class="mainbtn" id="begin">Play</button></section><section class="card hidden" id="resultCard"><div class="shotlabel" id="resultTitle">THE MYSTERY WEIGHED</div><div class="scale-art" id="scaleArt" aria-hidden="true"><div class="scale-post"></div><div class="scale-beam"><i></i><i></i></div><div class="scale-base"></div></div><div class="resultnum" id="reveal">—</div><div class="resultkg">kilograms</div><div class="resultpoints" id="points">+0 points</div><div class="resultsub" id="resultsub"></div><div id="duelResult" class="duel-result hidden"></div><section id="sharePanel" class="hidden"><div class="share-preview"><div class="shotlabel">Share preview</div><pre id="sharePreview"></pre></div><div class="share-actions"><button class="mainbtn" id="shareScore">Share score</button><button class="secondary" id="copyScore">Copy</button></div><p id="shareNote" class="share-note" role="status"></p><textarea id="manualShare" class="hidden" readonly aria-label="Select and copy your score"></textarea></section><div class="endbuttons"><button class="mainbtn" id="next">Next round</button></div></section></div><div class="toast" id="toast"></div><canvas id="confetti" class="hidden" aria-hidden="true"></canvas>
 <script>
 (()=>{'use strict';
 const canvas=document.getElementById('arena'),ctx=canvas.getContext('2d'),W=720,H=900,R=38,DT=1/120,SPEED=565;
 const $=id=>document.getElementById(id);let seed=1,rng,round=0,score=0,best=0,mysteryW=1,weights=[],shotsThrown=0,balls=[],phase='start',drag=null,last=0,acc=0,elapsed=0,quiet=0,flash=0,sparks=[],muted=false,audio=null,challengeScore=null;
 try{best=Number(localStorage.getItem('heavyGuessPowerBest')||0)}catch(e){}
 const speeds={Soft:340,Medium:SPEED,Hard:760};let power='Medium',usedPowers=[];
+let roundErrors=[];
+const MAX_SCORE=1500;
+function readChallenge(search){
+ const q=new URLSearchParams(search),ss=q.getAll('seed'),ps=q.getAll('score');
+ if(ss.length!==1||ps.length!==1||!/^[1-9][0-9]{0,9}$/.test(ss[0])||!/^(0|[1-9][0-9]{0,3})$/.test(ps[0]))return null;
+ const s=Number(ss[0]),p=Number(ps[0]);
+ return s<=4294967295&&p<=MAX_SCORE?{seed:s,score:p}:null;
+}
+function challengeLink(){
+ const url=new URL(location.href);
+ if(url.protocol!=='https:'&&url.protocol!=='http:')return null;
+ url.search='';url.hash='';url.searchParams.set('seed',String(seed));url.searchParams.set('score',String(score));return url.toString();
+}
+function shareText(){
+ const squares=roundErrors.map(e=>e<=1?'🟩':e<=3?'🟨':'🟥').join('');
+ return ['Heavy Guess 🎯 '+score+'/'+MAX_SCORE,squares,'Can you beat me?',challengeLink()].filter(x=>x!==null).join(String.fromCharCode(10));
+}
+function showSharePreview(){
+ $('sharePanel').classList.remove('hidden');$('sharePreview').textContent=shareText();
+ $('manualShare').classList.add('hidden');$('shareNote').textContent=challengeLink()?'':'Challenge links require a web address. You can still share the score.';
+ const duel=$('duelResult');duel.classList.toggle('hidden',challengeScore===null);
+ if(challengeScore!==null){
+  const outcome=score>challengeScore?'You won!':score<challengeScore?'Your friend won.':'It’s a tie!';
+  duel.textContent='You '+score+' · Friend '+challengeScore+' — '+outcome;
+ }
+ $('shareScore').textContent=challengeScore===null?'Share score':'Send back your score';
+}
+function manualCopy(text){
+ const box=$('manualShare');box.value=text;box.classList.remove('hidden');box.focus();box.select();
+ $('shareNote').textContent='Copy the selected text manually.';
+}
+async function copyShare(){
+ const text=shareText();
+ try{
+  if(!navigator.clipboard||!navigator.clipboard.writeText)throw new Error('Clipboard unavailable');
+  await navigator.clipboard.writeText(text);$('manualShare').classList.add('hidden');$('shareNote').textContent='Copied!';toast('Copied!');
+ }catch(e){manualCopy(text)}
+}
+async function shareScore(){
+ const text=shareText();
+ if(typeof navigator.share==='function'){
+  try{await navigator.share({text});return}catch(e){if(e&&e.name==='AbortError')return}
+ }
+ await copyShare();
+}
 const fixedRatios={Soft:1.5,Medium:2,Hard:3};
 let thudMark=null,lastThudSound=-Infinity;
 function thud(x,y,speed){
@@ -149,7 +202,11 @@ function handleResize(){
 function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0||1}
 function random(){let t=rng+=0x6D2B79F5;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}
 function roundData(n){rng=(seed^Math.imul(n+1,0x9e3779b1))>>>0;const mw=1+Math.floor(random()*20),set=[];while(set.length<3){const k=3+Math.floor(random()*16);if(set.every(w=>Math.abs(w-k)>=3))set.push(k)}return{mw,set}}
-function setSeed(s){seed=s>>>0||1;round=0;score=0;const q=new URLSearchParams(location.search);challengeScore=q.has('seed')&&q.has('score')?Number(q.get('score')):null;if(challengeScore!==null&&Number.isFinite(challengeScore)){$('challenge').style.display='block';$('challenge').textContent=`Challenge score to beat: ${challengeScore} · Seed ${seed}`}else{$('challenge').style.display='none'}}
+function setSeed(s,friendScore=null){
+ seed=s>>>0||1;round=0;score=0;roundErrors=[];challengeScore=friendScore;
+ if(challengeScore!==null){$('challenge').style.display='block';$('challenge').textContent='Your friend scored '+challengeScore+'. Can you beat it?'}
+ else $('challenge').style.display='none';
+}
 function newRound(){round++;const d=roundData(round-1);mysteryW=d.mw;weights=d.set;shotsThrown=0;usedPowers=[];historyPaths=[];thudMark=null;effects=[];shakeUntil=0;power='Medium';phase='aim';elapsed=quiet=acc=0;balls=[{x:W/2,y:H/2,vx:0,vy:0,m:mysteryW,trail:[],kind:'mystery'},{x:W/2,y:H*.79,vx:0,vy:0,m:weights[0],trail:[],kind:'player'}];renderUI();draw()}
 function multiplier(){return shotsThrown===1?3:shotsThrown===2?2:1}
 function renderUI(){
@@ -161,7 +218,7 @@ function renderUI(){
  $('fastForward').classList.toggle('hidden',phase!=='moving');
  $('hint').textContent=phase==='aim'?`Drag to aim · ${shotsThrown?multiplier()+'× points now':'3× after shot 1'}`:phase==='moving'?`Watch the hit · ${multiplier()}× points` :phase==='guess'?`${multiplier()}× points · Slide to your estimate.`:'';
 }
-function start(){if(!new URLSearchParams(location.search).has('seed'))setSeed(hash(String(Date.now())+String(Math.random())));$('modal').classList.add('hidden');newRound()}
+function start(){if(challengeScore===null)setSeed(hash(String(Date.now())+String(Math.random())));$('modal').classList.add('hidden');newRound()}
 function mass(b){return b.m}
 function shoot(p){if(phase!=='aim'||!drag)return;let dx=drag.x-p.x,dy=drag.y-p.y,l=Math.hypot(dx,dy);if(l<12){drag=null;return}thudMark=null;const b=balls[1];b.vx=-dx/l*speeds[power];b.vy=-dy/l*speeds[power];usedPowers.push(power);historyPaths.push({power,paths:balls.map(q=>[[q.x,q.y]]),ticks:0});shotsThrown++;phase='moving';elapsed=quiet=acc=0;drag=null;renderUI();}
 function collide(a,b,practicePower=null){
@@ -356,22 +413,27 @@ $('fastForward').onclick=fastForward;
 canvas.addEventListener('pointerdown',()=>{if(phase==='moving')fastForward()});
 $('action').onclick=()=>{if(phase==='aim'||phase==='moving'){openGuess();return}if(phase!=='guess')return;
 const guess=Number($('slider').value),error=Math.abs(guess-mysteryW),mult=multiplier(),base=Math.max(0,100-12*error),pts=base*mult;
-score+=pts;best=Math.max(best,score);localStorage.setItem('heavyGuessPowerBest',best);phase='done';renderUI();
+score+=pts;roundErrors.push(error);best=Math.max(best,score);try{localStorage.setItem('heavyGuessPowerBest',best)}catch(e){}phase='done';renderUI();
 $('resultTitle').textContent=round===5?'GAME COMPLETE':'THE MYSTERY WEIGHED';$('reveal').textContent='0';$('points').textContent='';$('resultsub').textContent='';
-$('next').textContent=round<5?'Next round':'Play again';$('challengeBtn').className=round===5?'mainbtn':'secondary hidden';$('next').className=round===5?'secondary':'mainbtn';
+$('next').textContent=round<5?'Next round':'Play again';$('next').className=round===5?'secondary':'mainbtn';
+$('sharePanel').classList.toggle('hidden',round!==5);$('duelResult').classList.add('hidden');
+if(round===5)showSharePreview();
 $('modal').classList.remove('hidden');$('startCard').classList.add('hidden');$('resultCard').classList.remove('hidden');
 const duration=reduced.matches?0:950,startAt=performance.now();
 const scale=$('scaleArt');scale.classList.remove('tipped');scale.style.setProperty('--tilt',(guess>mysteryW?-12:guess<mysteryW?12:0)+'deg');requestAnimationFrame(()=>scale.classList.add('tipped'));
 function countWeight(now){const p=duration?Math.min(1,(now-startAt)/duration):1,ease=1-Math.pow(1-p,3);$('reveal').textContent=Math.round(mysteryW*ease);if(p<1)requestAnimationFrame(countWeight);else{$('points').textContent=`+${pts} points · ${mult}×`;$('resultsub').textContent=`Guessed ${guess} kg · ${error===0?'Perfect guess!':error===1?'1 kg away · Great guess!':`${error} kg away`}${round===5?` · Final score ${score} / 1500`:` · Total ${score}`}`;$('resultsub').classList.toggle('celebrate',error<=1);if(error<=1)celebrateConfetti()}}requestAnimationFrame(countWeight)};
-$('next').onclick=()=>{if(round>=5){setSeed(hash(String(Date.now())+String(Math.random())));$('challenge').style.display='none';round=0;score=0;$('modal').classList.add('hidden');newRound();return}$('modal').classList.add('hidden');newRound()};$('challengeBtn').onclick=async()=>{const url=new URL(location.href);url.search='';url.searchParams.set('seed',seed);url.searchParams.set('score',score);try{await navigator.clipboard.writeText(url.toString());toast('Challenge link copied!')}catch(e){prompt('Copy this challenge link:',url.toString())}};
+$('next').onclick=()=>{if(round>=5){setSeed(hash(String(Date.now())+String(Math.random())));$('modal').classList.add('hidden');newRound();return}$('modal').classList.add('hidden');newRound()};
+$('shareScore').onclick=shareScore;$('copyScore').onclick=copyShare;
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),1800)}
-const query=new URLSearchParams(location.search);if(query.has('seed'))setSeed(Number(query.get('seed')));else setSeed(hash(String(Date.now())));resizeCanvas();window.addEventListener('resize',handleResize);$('bestText').textContent=best;requestAnimationFrame(loop);
+const incoming=readChallenge(location.search);
+if(incoming)setSeed(incoming.seed,incoming.score);else setSeed(hash(String(Date.now())+String(Math.random())));
+resizeCanvas();window.addEventListener('resize',handleResize);$('bestText').textContent=best;requestAnimationFrame(loop);
 const startHow=document.createElement('button');startHow.type='button';startHow.className='secondary start-how';startHow.textContent='How to play';startHow.onclick=requestTutorial;$('begin').after(startHow);
 for(const id of ['startCard','resultCard']){
  const button=document.createElement('button');button.type='button';button.className='iconbtn replay-icon';button.textContent='?';button.setAttribute('aria-label','Replay tutorial');button.title='Replay tutorial';button.onclick=requestTutorial;$(id).append(button);
 }
 if(challengeScore!==null&&Number.isFinite(challengeScore)){
- const invite=document.createElement('p');invite.textContent='Challenge score to beat: '+challengeScore;$('startCard').querySelector('.how').before(invite);
+ const invite=document.createElement('p');invite.textContent='Your friend scored '+challengeScore+'. Can you beat it?';$('startCard').querySelector('.how').before(invite);
 }
 let tutorialComplete=false;try{tutorialComplete=localStorage.getItem('heavyGuessTutorialComplete')==='1'}catch(e){}
 if(!tutorialComplete)beginTutorial(true);
