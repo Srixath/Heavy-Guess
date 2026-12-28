@@ -35,21 +35,29 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
 </head>
 <body>
 <main class="app">
- <header class="top"><h1 class="brand" style="margin:0">HEAVY <i>GUESS</i></h1><button class="iconbtn" id="mute" aria-label="Mute sound">🔊</button></header>
+ <header class="top"><h1 class="brand" style="margin:0">HEAVY <i>GUESS</i></h1><div class="top-actions"><button class="iconbtn" id="howButton">How to play</button><button class="iconbtn" id="mute" aria-label="Mute sound">🔊</button></div></header>
  <div class="scoreline"><div class="pill"><small>Round</small><strong id="roundText">1 / 5</strong></div><div class="pill"><small>Score</small><strong id="scoreText">0</strong></div><div class="pill"><small>Best</small><strong id="bestText">0</strong></div></div>
  <div class="challenge" id="challenge"></div>
+ <section id="tutorialPanel" class="tutorial-panel hidden" aria-live="polite"><div class="tutorial-top"><span id="tutorialStep"></span><button id="tutorialSkip" class="iconbtn">Skip</button></div><p id="tutorialText"></p></section>
  <div class="arena-wrap"><canvas id="arena" width="720" height="900" aria-label="Ball arena"></canvas></div>
  <div class="power-controls" id="powerControls" role="group" aria-label="Shot power"><button type="button" class="power-option" data-power="Soft" aria-pressed="false">Soft</button><button type="button" class="power-option selected" data-power="Medium" aria-pressed="true">Medium</button><button type="button" class="power-option" data-power="Hard" aria-pressed="false">Hard</button></div>
  <div class="tray"><span class="shotlabel">Clue history</span><div class="shots" id="shots"></div></div>
  <p class="hint" id="hint">Drag back from your ball, then release to launch.</p>
  <div class="guessbox" id="guessbox"><div class="guesshead"><span>YOUR WEIGHT GUESS</span><strong><span id="guessValue">10</span> kg</strong></div><input id="slider" type="range" min="1" max="20" value="10" aria-label="Guess the mystery weight"><div class="rangeends"><span>1 kg</span><span>20 kg</span></div></div>
  <div class="game-actions"><button class="secondary hidden" id="fastForward">Tap to fast-forward »</button><button class="mainbtn hidden" id="action">Guess now</button></div>
+ <section id="tutorialExtra" class="tutorial-extra hidden"><div id="tutorialGuess" class="guessbox hidden"><div class="guesshead"><span>YOUR GUESS</span><strong><span id="tutorialValue">10</span> kg</strong></div><input id="tutorialSlider" type="range" min="1" max="20" value="10" aria-label="Tutorial weight guess"></div><button id="tutorialNext" class="mainbtn hidden">Next</button></section>
 </main>
+<style>
+.top-actions{display:flex;gap:6px}.top-actions .iconbtn{font-size:11px;font-weight:800;padding:0 9px}.tutorial-panel{padding:10px 14px;border:1px solid #725e36;border-radius:var(--radius-md);background:var(--surface);flex:0 0 auto}.tutorial-top{display:flex;justify-content:space-between;align-items:center;color:var(--gold);font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.tutorial-top button{height:30px}.tutorial-panel p{margin:5px 0;font-size:15px;font-weight:750;line-height:1.35}.tutorial-mode .scoreline,.tutorial-mode .challenge,.tutorial-mode .tray,.tutorial-mode .hint,.tutorial-mode .guessbox,.tutorial-mode .game-actions,.tutorial-mode #mute,.tutorial-mode #howButton{display:none!important}.tutorial-mode .arena-wrap{height:min(48svh,calc((100vw - 32px)*1.25));min-height:100px}.tutorial-mode .power-controls{display:grid!important}.tutorial-mode .power-option:disabled{cursor:default;opacity:.5}.tutorial-mode .power-option.selected:disabled{opacity:1}.tutorial-mode .tutorial-panel{display:block}.tutorial-extra{display:grid;gap:8px;flex:0 0 auto}.tutorial-extra .guessbox{display:block!important}.tutorial-extra .mainbtn{height:44px}
+.tutorial-mode:not(.power-lesson) .power-controls,.tutorial-extra .guessbox.hidden{display:none!important}.start-how{width:100%;margin-top:10px}
+.tutorial-mode .tutorial-extra .guessbox:not(.hidden){display:block!important}
+</style>
 <div class="modal" id="modal"><section class="card" id="startCard"><h1>HEAVY<br><em>GUESS</em></h1><p>Read the impact. Feel the weight. Make your call.</p><div class="how"><div><b>01</b>Drag back. Release to launch.</div><div><b>02</b>Watch how each ball moves.</div><div><b>03</b>Guess the hidden weight.</div></div><button class="mainbtn" id="begin">Play</button></section><section class="card hidden" id="resultCard"><div class="shotlabel" id="resultTitle">THE MYSTERY WEIGHED</div><div class="scale-art" id="scaleArt" aria-hidden="true"><div class="scale-post"></div><div class="scale-beam"><i></i><i></i></div><div class="scale-base"></div></div><div class="resultnum" id="reveal">—</div><div class="resultkg">kilograms</div><div class="resultpoints" id="points">+0 points</div><div class="resultsub" id="resultsub"></div><div class="endbuttons"><button class="secondary hidden" id="challengeBtn">Challenge a friend ↗</button><button class="mainbtn" id="next">Next round</button></div></section></div><div class="toast" id="toast"></div><canvas id="confetti" class="hidden" aria-hidden="true"></canvas>
 <script>
 (()=>{'use strict';
 const canvas=document.getElementById('arena'),ctx=canvas.getContext('2d'),W=720,H=900,R=38,DT=1/120,SPEED=565;
-const $=id=>document.getElementById(id);let seed=1,rng,round=0,score=0,best=Number(localStorage.getItem('heavyGuessPowerBest')||0),mysteryW=1,weights=[],shotsThrown=0,balls=[],phase='start',drag=null,last=0,acc=0,elapsed=0,quiet=0,flash=0,sparks=[],muted=false,audio=null,challengeScore=null;
+const $=id=>document.getElementById(id);let seed=1,rng,round=0,score=0,best=0,mysteryW=1,weights=[],shotsThrown=0,balls=[],phase='start',drag=null,last=0,acc=0,elapsed=0,quiet=0,flash=0,sparks=[],muted=false,audio=null,challengeScore=null;
+try{best=Number(localStorage.getItem('heavyGuessPowerBest')||0)}catch(e){}
 const speeds={Soft:340,Medium:SPEED,Hard:760};let power='Medium',usedPowers=[];
 const fixedRatios={Soft:1.5,Medium:2,Hard:3};
 let thudMark=null,lastThudSound=-Infinity;
@@ -70,6 +78,7 @@ let historyPaths=[],effects=[],shakeUntil=0,shakeSize=0,tableCache=null,confetti
 function weightColor(m){return 'hsl('+((m*137.508+24)%360)+' 72% 65%)'}
 function ballColor(b){return b.kind==='mystery'?'#b385ff':weightColor(b.m)}
 function ballRadius(b){
+ if(b.tutorial)return R;
  if(b.kind==='mystery')return R;
  const t=Math.max(0,Math.min(1,(b.m-3)/15));
  return Math.sqrt(24*24+t*(48*48-24*24));
@@ -145,11 +154,11 @@ function renderUI(){
 function start(){if(!new URLSearchParams(location.search).has('seed'))setSeed(hash(String(Date.now())+String(Math.random())));$('modal').classList.add('hidden');newRound()}
 function mass(b){return b.m}
 function shoot(p){if(phase!=='aim'||!drag)return;let dx=drag.x-p.x,dy=drag.y-p.y,l=Math.hypot(dx,dy);if(l<12){drag=null;return}thudMark=null;const b=balls[1];b.vx=-dx/l*speeds[power];b.vy=-dy/l*speeds[power];usedPowers.push(power);historyPaths.push({power,paths:balls.map(q=>[[q.x,q.y]]),ticks:0});shotsThrown++;phase='moving';elapsed=quiet=acc=0;drag=null;renderUI();}
-function collide(a,b){
+function collide(a,b,practicePower=null){
  let dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),min=ballRadius(a)+ballRadius(b);
  if(d>=min)return false;
  if(d<.0001){dx=1;dy=0;d=1}
- const nx=dx/d,ny=dy/d,over=min-d,shotPower=usedPowers[usedPowers.length-1]||'Medium';
+ const nx=dx/d,ny=dy/d,over=min-d,shotPower=practicePower||usedPowers[usedPowers.length-1]||'Medium';
  if(a.m>=b.m*fixedRatios[shotPower]){
   a.vx=a.vy=0;b.x+=nx*over;b.y+=ny*over;
   const normal=b.vx*nx+b.vy*ny;
@@ -169,12 +178,12 @@ function openGuess(){if(!shotsThrown)return;phase='guess';drag=null;acc=0;balls.
 function step(){if(phase!=='moving')return;const a=balls[0],b=balls[1];for(const q of balls){q.x+=q.vx*DT;q.y+=q.vy*DT;wall(q);q.vx*=Math.exp(-.10*DT);q.vy*=Math.exp(-.10*DT);q.trail.push([q.x,q.y]);if(q.trail.length>8)q.trail.shift()}collide(a,b);const h=historyPaths[historyPaths.length-1];if(h&&h.ticks++%4===0)balls.forEach((q,i)=>h.paths[i].push([q.x,q.y]));elapsed+=DT;if(Math.hypot(a.vx,a.vy)<65&&Math.hypot(b.vx,b.vy)<65)quiet+=DT;else quiet=0;if(quiet>.15||elapsed>=6)finishShot()}
 function fastForward(){if(phase!=='moving')return;while(phase==='moving')step();acc=0}
 function click(){if(muted)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.setValueAtTime(420,audio.currentTime);o.frequency.exponentialRampToValueAtTime(180,audio.currentTime+.045);g.gain.setValueAtTime(.055,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.05);o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.055)}catch(e){}}
-function draw(){
+function draw(scene=balls){
  const now=performance.now();if(!tableCache)tableCache=makeTable();
  ctx.clearRect(0,0,W,H);ctx.fillStyle='#101a2a';ctx.fillRect(0,0,W,H);ctx.save();
  if(!reduced.matches&&now<shakeUntil){const k=(shakeUntil-now)/150;ctx.translate(Math.sin(now*.09)*shakeSize*k,Math.cos(now*.12)*shakeSize*k)}
  ctx.drawImage(tableCache,0,0);
- for(const b of balls){
+ for(const b of scene){
   ctx.save();
   if(b.kind==='player'&&thudMark&&!reduced.matches){
    const age=now-thudMark.born;
@@ -205,7 +214,104 @@ function draw(){
  if(phase==='aim'&&drag&&balls[1]){const b=balls[1],dx=drag.x-b.x,dy=drag.y-b.y,l=Math.hypot(dx,dy)||1;ctx.save();ctx.setLineDash([2,11]);ctx.lineCap='round';ctx.strokeStyle='#f1ce7c';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(b.x-dx/l*15,b.y-dy/l*15);ctx.lineTo(b.x-dx/l*88,b.y-dy/l*88);ctx.stroke();ctx.restore()}
  ctx.restore();
 }
-function loop(t){if(!last)last=t;let frame=Math.min((t-last)/1000,.05);last=t;if(phase==='moving'){acc+=frame;while(acc>=DT&&phase==='moving'){acc-=DT;step()}}draw();requestAnimationFrame(loop)}
+const tutorial={active:false,stage:0,balls:[],waiting:false,hit:false,afterHit:0,acc:0,drag:null};
+const lessons=[
+ {kind:'throw',weight:5,power:'Medium',text:'Drag down on your ball and let go.'},
+ {kind:'note',text:'It bounced back, so the mystery ball is HEAVIER than 5 kg.'},
+ {kind:'throw',weight:14,power:'Medium',text:'Try 14 kg. Drag down and let go.'},
+ {kind:'note',text:'It kept going, so the mystery ball is LIGHTER than 14 kg.'},
+ {kind:'throw',weight:9,power:'Medium',text:'Try 9 kg. Drag down and let go.'},
+ {kind:'note',text:'Barely moving forward. The mystery ball is just a bit lighter than 9 kg.'},
+ {kind:'note',power:'Soft',text:'Power changes how fast your ball flies. You still drag to aim.'},
+ {kind:'throw',weight:5,power:'Soft',text:'Soft is selected. Drag down and let go.'},
+ {kind:'note',power:'Soft',text:"Didn't budge! A soft shot can't push a much heavier ball."},
+ {kind:'throw',weight:5,power:'Hard',text:'Hard is selected. Throw the same 5 kg ball.'},
+ {kind:'note',power:'Hard',text:'Same balls, more power. Now it moves.'},
+ {kind:'note',text:'Soft = easy to watch. Medium = balanced. Hard = can budge heavier balls and bounces farther.'},
+ {kind:'guess',text:'Now guess! Move the slider to the mystery weight.'},
+ {kind:'done',text:'Exactly 8 kg! In real games, sizes can fool you and angled hits are harder to read.'}
+];
+function showLesson(){
+ const s=lessons[tutorial.stage],u=tutorial;
+ document.body.classList.toggle('power-lesson',u.stage>=6&&u.stage<=11);
+ u.waiting=false;u.hit=false;u.afterHit=0;u.acc=0;u.drag=null;thudMark=null;effects=[];shakeUntil=0;
+ u.balls=[{x:W/2,y:H/2,vx:0,vy:0,m:8,trail:[],kind:'mystery',tutorial:true},{x:W/2,y:H*.79,vx:0,vy:0,m:s.weight||9,trail:[],kind:'player',tutorial:true}];
+ $('tutorialStep').textContent='Practice · '+(tutorial.stage+1)+' / '+lessons.length;
+ $('tutorialText').textContent=s.text;
+ $('tutorialExtra').classList.toggle('hidden',s.kind==='throw');
+ $('tutorialGuess').classList.toggle('hidden',s.kind!=='guess');
+ $('tutorialNext').classList.toggle('hidden',s.kind==='throw');
+ $('tutorialNext').textContent=s.kind==='guess'?'Check guess':s.kind==='done'?'Play':'Next';
+ $('tutorialSlider').value=10;$('tutorialValue').textContent='10';
+ const chosen=s.power||'Medium';
+ document.querySelectorAll('.power-option').forEach(b=>{const selected=b.dataset.power===chosen;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));b.disabled=true});
+}
+function beginTutorial(){
+ if(tutorial.active)return;
+ tutorial.active=true;tutorial.stage=0;drag=null;acc=0;
+ $('modal').classList.add('hidden');document.body.classList.add('tutorial-mode');$('tutorialPanel').classList.remove('hidden');showLesson();
+}
+function endTutorial(play=false){
+ tutorial.active=false;tutorial.drag=null;effects=[];thudMark=null;shakeUntil=0;acc=0;last=0;
+ try{localStorage.setItem('heavyGuessTutorialComplete','1')}catch(e){}
+ document.body.classList.remove('tutorial-mode','power-lesson');$('tutorialPanel').classList.add('hidden');$('tutorialExtra').classList.add('hidden');
+ document.querySelectorAll('.power-option').forEach(b=>b.disabled=false);
+ if(phase==='start'){
+  if(play||new URLSearchParams(location.search).has('seed'))start();
+  else $('modal').classList.remove('hidden');
+ }else renderUI();
+}
+function tutorialStep(){
+ const u=tutorial,s=lessons[u.stage];if(!u.waiting)return;
+ for(const b of u.balls){b.x+=b.vx*DT;b.y+=b.vy*DT;wall(b);b.vx*=Math.exp(-.10*DT);b.vy*=Math.exp(-.10*DT);b.trail.push([b.x,b.y]);if(b.trail.length>8)b.trail.shift()}
+ const touching=collide(u.balls[0],u.balls[1],s.power);
+ if(touching&&!u.hit){u.hit=true;u.afterHit=0}
+ if(u.hit){u.afterHit+=DT;if(u.afterHit>=.48){u.waiting=false;u.balls.forEach(b=>{b.vx=b.vy=0;b.trail=[]});tutorial.stage++;showLessonResult()}}
+}
+function showLessonResult(){
+ const u=tutorial,s=lessons[u.stage];
+ $('tutorialStep').textContent='Practice · '+(u.stage+1)+' / '+lessons.length;$('tutorialText').textContent=s.text;
+ $('tutorialExtra').classList.remove('hidden');$('tutorialGuess').classList.add('hidden');$('tutorialNext').classList.remove('hidden');$('tutorialNext').textContent='Next';
+}
+function tutorialLaunch(){
+ const u=tutorial,s=lessons[u.stage];if(s.kind!=='throw'||u.waiting)return;
+ u.balls[1].vx=0;u.balls[1].vy=-speeds[s.power];u.waiting=true;u.hit=false;u.acc=0;u.drag=null;
+}
+function tutorialArrow(){
+ const u=tutorial,s=lessons[u.stage];if(s.kind!=='throw'||u.waiting)return;
+ const b=u.balls[1];ctx.save();ctx.strokeStyle='#f4d68e';ctx.fillStyle='#f4d68e';ctx.lineWidth=4;ctx.lineCap='round';
+ ctx.setLineDash([3,10]);ctx.beginPath();ctx.moveTo(b.x,b.y+R+8);ctx.lineTo(b.x,b.y+R+58);ctx.stroke();ctx.setLineDash([]);
+ ctx.beginPath();ctx.moveTo(b.x-9,b.y+R+48);ctx.lineTo(b.x,b.y+R+60);ctx.lineTo(b.x+9,b.y+R+48);ctx.stroke();
+ ctx.shadowColor='#e8bd68';ctx.shadowBlur=12;ctx.strokeStyle='#e8bd68aa';ctx.lineWidth=2;ctx.beginPath();ctx.arc(b.x,b.y,R+5,0,Math.PI*2);ctx.stroke();ctx.restore();
+}
+canvas.addEventListener('pointerdown',e=>{
+ if(!tutorial.active)return;e.stopImmediatePropagation();const u=tutorial,s=lessons[u.stage],p=pos(e),b=u.balls[1];
+ if(s.kind==='throw'&&!u.waiting&&Math.hypot(p.x-b.x,p.y-b.y)<R*1.8){u.drag=p;canvas.setPointerCapture(e.pointerId);e.preventDefault()}
+},true);
+canvas.addEventListener('pointermove',e=>{if(tutorial.active){e.stopImmediatePropagation();if(tutorial.drag){tutorial.drag=pos(e);e.preventDefault()}}},true);
+canvas.addEventListener('pointerup',e=>{
+ if(!tutorial.active)return;e.stopImmediatePropagation();if(tutorial.drag){const p=pos(e);if(Math.abs(p.y-tutorial.drag.y)>12)tutorialLaunch();else tutorial.drag=null;e.preventDefault()}
+},true);
+canvas.addEventListener('pointercancel',()=>{tutorial.drag=null},true);
+$('tutorialSkip').onclick=()=>endTutorial();
+$('howButton').onclick=beginTutorial;
+$('tutorialSlider').oninput=e=>$('tutorialValue').textContent=e.target.value;
+$('tutorialNext').onclick=()=>{
+ const s=lessons[tutorial.stage];
+ if(s.kind==='done'){endTutorial(true);return}
+ if(s.kind==='guess'&&Number($('tutorialSlider').value)!==8){$('tutorialText').textContent='Heavier than 5, a bit under 9. Try again!';return}
+ tutorial.stage++;showLesson();if(lessons[tutorial.stage].kind==='done')celebrateConfetti();
+};
+function loop(t){
+ if(!last)last=t;const frame=Math.min((t-last)/1000,.05);last=t;
+ if(tutorial.active){
+  if(tutorial.waiting){tutorial.acc+=frame*(tutorial.stage===0?.5:1);while(tutorial.acc>=DT&&tutorial.waiting){tutorial.acc-=DT;tutorialStep()}}
+  draw(tutorial.balls);tutorialArrow();
+ }else{
+  if(phase==='moving'){acc+=frame;while(acc>=DT&&phase==='moving'){acc-=DT;step()}}draw();
+ }
+ requestAnimationFrame(loop);
+}
 function pos(e){const r=canvas.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height}}
 canvas.addEventListener('pointerdown',e=>{if(phase!=='aim')return;const p=pos(e),b=balls[1];if(Math.hypot(p.x-b.x,p.y-b.y)<Math.max(48,ballRadius(b)*1.5)){canvas.setPointerCapture(e.pointerId);drag=p;e.preventDefault()}});canvas.addEventListener('pointermove',e=>{if(drag){drag=pos(e);e.preventDefault()}});canvas.addEventListener('pointerup',e=>{if(drag){const p=pos(e);drag=p;shoot(balls[1]);e.preventDefault()}});canvas.addEventListener('pointercancel',()=>drag=null);
 $('begin').onclick=start;$('slider').oninput=e=>$('guessValue').textContent=e.target.value;$('mute').onclick=()=>{muted=!muted;$('mute').textContent=muted?'🔇':'🔊';$('mute').setAttribute('aria-label',muted?'Turn sound on':'Mute sound')};
@@ -224,6 +330,12 @@ function countWeight(now){const p=duration?Math.min(1,(now-startAt)/duration):1,
 $('next').onclick=()=>{if(round>=5){setSeed(hash(String(Date.now())+String(Math.random())));$('challenge').style.display='none';round=0;score=0;$('modal').classList.add('hidden');newRound();return}$('modal').classList.add('hidden');newRound()};$('challengeBtn').onclick=async()=>{const url=new URL(location.href);url.search='';url.searchParams.set('seed',seed);url.searchParams.set('score',score);try{await navigator.clipboard.writeText(url.toString());toast('Challenge link copied!')}catch(e){prompt('Copy this challenge link:',url.toString())}};
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),1800)}
 const query=new URLSearchParams(location.search);if(query.has('seed'))setSeed(Number(query.get('seed')));else setSeed(hash(String(Date.now())));resizeCanvas();window.addEventListener('resize',handleResize);$('bestText').textContent=best;requestAnimationFrame(loop);
+const startHow=document.createElement('button');startHow.type='button';startHow.className='secondary start-how';startHow.textContent='How to play';startHow.onclick=beginTutorial;$('begin').after(startHow);
+if(challengeScore!==null&&Number.isFinite(challengeScore)){
+ const invite=document.createElement('p');invite.textContent='Challenge score to beat: '+challengeScore;$('startCard').querySelector('.how').before(invite);
+}
+let tutorialComplete=false;try{tutorialComplete=localStorage.getItem('heavyGuessTutorialComplete')==='1'}catch(e){}
+if(!tutorialComplete)beginTutorial();
 })();
 </script>
 </body>
