@@ -35,7 +35,7 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
 </head>
 <body>
 <main class="app">
- <header class="top"><h1 class="brand" style="margin:0">HEAVY <i>GUESS</i></h1><div class="top-actions"><button class="iconbtn" id="howButton">How to play</button><button class="iconbtn" id="mute" aria-label="Mute sound">🔊</button></div></header>
+ <header class="top"><h1 class="brand" style="margin:0">HEAVY <i>GUESS</i></h1><div class="top-actions"><button class="iconbtn replay-icon" id="howButton" aria-label="Replay tutorial" title="Replay tutorial">?</button><button class="iconbtn" id="mute" aria-label="Mute sound">🔊</button></div></header>
  <div class="scoreline"><div class="pill"><small>Round</small><strong id="roundText">1 / 5</strong></div><div class="pill"><small>Score</small><strong id="scoreText">0</strong></div><div class="pill"><small>Best</small><strong id="bestText">0</strong></div></div>
  <div class="challenge" id="challenge"></div>
  <section id="tutorialPanel" class="tutorial-panel hidden" aria-live="polite"><div class="tutorial-top"><span id="tutorialStep"></span><button id="tutorialSkip" class="iconbtn">Skip</button></div><p id="tutorialText"></p></section>
@@ -47,10 +47,17 @@ html,body{height:100%;overflow:hidden}body{min-height:100svh;background:radial-g
  <div class="game-actions"><button class="secondary hidden" id="fastForward">Tap to fast-forward »</button><button class="mainbtn hidden" id="action">Guess now</button></div>
  <section id="tutorialExtra" class="tutorial-extra hidden"><div id="tutorialGuess" class="guessbox hidden"><div class="guesshead"><span>YOUR GUESS</span><strong><span id="tutorialValue">10</span> kg</strong></div><input id="tutorialSlider" type="range" min="1" max="20" value="10" aria-label="Tutorial weight guess"></div><button id="tutorialNext" class="mainbtn hidden">Next</button></section>
 </main>
+<dialog id="replayDialog" aria-labelledby="replayQuestion"><h2 id="replayQuestion">Replay tutorial?</h2><p>Your game will be saved.</p><div class="replay-actions"><button class="mainbtn" id="confirmReplay">Play tutorial</button><button class="secondary" id="cancelReplay">Cancel</button></div></dialog>
 <style>
 .top-actions{display:flex;gap:6px}.top-actions .iconbtn{font-size:11px;font-weight:800;padding:0 9px}.tutorial-panel{padding:10px 14px;border:1px solid #725e36;border-radius:var(--radius-md);background:var(--surface);flex:0 0 auto}.tutorial-top{display:flex;justify-content:space-between;align-items:center;color:var(--gold);font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}.tutorial-top button{height:30px}.tutorial-panel p{margin:5px 0;font-size:15px;font-weight:750;line-height:1.35}.tutorial-mode .scoreline,.tutorial-mode .challenge,.tutorial-mode .tray,.tutorial-mode .hint,.tutorial-mode .guessbox,.tutorial-mode .game-actions,.tutorial-mode #mute,.tutorial-mode #howButton{display:none!important}.tutorial-mode .arena-wrap{height:min(48svh,calc((100vw - 32px)*1.25));min-height:100px}.tutorial-mode .power-controls{display:grid!important}.tutorial-mode .power-option:disabled{cursor:default;opacity:.5}.tutorial-mode .power-option.selected:disabled{opacity:1}.tutorial-mode .tutorial-panel{display:block}.tutorial-extra{display:grid;gap:8px;flex:0 0 auto}.tutorial-extra .guessbox{display:block!important}.tutorial-extra .mainbtn{height:44px}
 .tutorial-mode:not(.power-lesson) .power-controls,.tutorial-extra .guessbox.hidden{display:none!important}.start-how{width:100%;margin-top:10px}
 .tutorial-mode .tutorial-extra .guessbox:not(.hidden){display:block!important}
+.top-actions .iconbtn{width:44px;height:44px;min-width:44px;padding:0;display:grid;place-items:center;border-radius:50%;font-size:17px}
+.replay-icon{font-weight:850}.top{height:44px;flex-basis:44px}
+#replayDialog{width:min(360px,calc(100% - 36px));padding:24px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface);color:var(--ink);box-shadow:0 20px 70px #0009}
+#replayDialog::backdrop{background:#030812bd;backdrop-filter:blur(6px)}
+#replayDialog h2{margin:0;font-size:23px;letter-spacing:-.04em}#replayDialog p{color:var(--muted);margin:8px 0 20px}.replay-actions{display:grid;gap:8px}
+.card{position:relative}.card .replay-icon{position:absolute;right:10px;top:10px;width:44px;height:44px;min-width:44px;border-radius:50%;font-size:17px;font-weight:850;background:var(--surface);border:1px solid var(--line)}
 </style>
 <div class="modal" id="modal"><section class="card" id="startCard"><h1>HEAVY<br><em>GUESS</em></h1><p>Read the impact. Feel the weight. Make your call.</p><div class="how"><div><b>01</b>Drag back. Release to launch.</div><div><b>02</b>Watch how each ball moves.</div><div><b>03</b>Guess the hidden weight.</div></div><button class="mainbtn" id="begin">Play</button></section><section class="card hidden" id="resultCard"><div class="shotlabel" id="resultTitle">THE MYSTERY WEIGHED</div><div class="scale-art" id="scaleArt" aria-hidden="true"><div class="scale-post"></div><div class="scale-beam"><i></i><i></i></div><div class="scale-base"></div></div><div class="resultnum" id="reveal">—</div><div class="resultkg">kilograms</div><div class="resultpoints" id="points">+0 points</div><div class="resultsub" id="resultsub"></div><div class="endbuttons"><button class="secondary hidden" id="challengeBtn">Challenge a friend ↗</button><button class="mainbtn" id="next">Next round</button></div></section></div><div class="toast" id="toast"></div><canvas id="confetti" class="hidden" aria-hidden="true"></canvas>
 <script>
@@ -128,6 +135,7 @@ function celebrateConfetti(){
 function resizeCanvas(){const dpr=Math.min(window.devicePixelRatio||1,3);canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0)}
 function centerMystery(){const b=balls[0];if(!b)return;b.x=W/2;b.y=H/2;b.vx=b.vy=0;b.trail=[]}
 function handleResize(){
+ if(tutorial.active||replayConfirm){resizeCanvas();tutorial.drag=null;return}
  resizeCanvas();drag=null;effects=[];shakeUntil=0;centerMystery();
  if(phase==='moving'){
   shotsThrown--;power=usedPowers.pop()||'Medium';historyPaths.pop();
@@ -215,6 +223,7 @@ function draw(scene=balls){
  ctx.restore();
 }
 const tutorial={active:false,stage:0,balls:[],waiting:false,hit:false,afterHit:0,acc:0,drag:null};
+let replayConfirm=false,tutorialReturn=null;
 const lessons=[
  {kind:'throw',weight:5,power:'Medium',text:'Drag down on your ball and let go.'},
  {kind:'note',text:'It bounced back, so the mystery ball is HEAVIER than 5 kg.'},
@@ -246,20 +255,34 @@ function showLesson(){
  const chosen=s.power||'Medium';
  document.querySelectorAll('.power-option').forEach(b=>{const selected=b.dataset.power===chosen;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',String(selected));b.disabled=true});
 }
-function beginTutorial(){
+function beginTutorial(automatic=false){
  if(tutorial.active)return;
- tutorial.active=true;tutorial.stage=0;drag=null;acc=0;
+ tutorialReturn={automatic,modalHidden:$('modal').classList.contains('hidden'),acc};
+ tutorial.active=true;tutorial.stage=0;drag=null;
  $('modal').classList.add('hidden');document.body.classList.add('tutorial-mode');$('tutorialPanel').classList.remove('hidden');showLesson();
 }
 function endTutorial(play=false){
- tutorial.active=false;tutorial.drag=null;effects=[];thudMark=null;shakeUntil=0;acc=0;last=0;
+ const saved=tutorialReturn||{automatic:false,modalHidden:true,acc:0};
+ tutorial.active=false;tutorial.drag=null;effects=[];thudMark=null;shakeUntil=0;acc=saved.acc;last=0;tutorialReturn=null;
  try{localStorage.setItem('heavyGuessTutorialComplete','1')}catch(e){}
  document.body.classList.remove('tutorial-mode','power-lesson');$('tutorialPanel').classList.add('hidden');$('tutorialExtra').classList.add('hidden');
  document.querySelectorAll('.power-option').forEach(b=>b.disabled=false);
- if(phase==='start'){
+ if(saved.automatic&&phase==='start'){
   if(play||new URLSearchParams(location.search).has('seed'))start();
   else $('modal').classList.remove('hidden');
- }else renderUI();
+ }else{
+  if(saved.modalHidden)$('modal').classList.add('hidden');else $('modal').classList.remove('hidden');
+  if(phase!=='start')renderUI();
+ }
+}
+function requestTutorial(){
+ if(tutorial.active||replayConfirm)return;
+ if(round>0&&phase!=='start'&&!(phase==='done'&&round>=5)){
+  replayConfirm=true;drag=null;$('replayDialog').showModal();
+ }else beginTutorial();
+}
+function closeReplay(){
+ replayConfirm=false;last=0;if($('replayDialog').open)$('replayDialog').close();
 }
 function tutorialStep(){
  const u=tutorial,s=lessons[u.stage];if(!u.waiting)return;
@@ -294,7 +317,10 @@ canvas.addEventListener('pointerup',e=>{
 },true);
 canvas.addEventListener('pointercancel',()=>{tutorial.drag=null},true);
 $('tutorialSkip').onclick=()=>endTutorial();
-$('howButton').onclick=beginTutorial;
+$('howButton').onclick=requestTutorial;
+$('confirmReplay').onclick=()=>{closeReplay();beginTutorial()};
+$('cancelReplay').onclick=closeReplay;
+$('replayDialog').addEventListener('cancel',e=>{e.preventDefault();closeReplay()});
 $('tutorialSlider').oninput=e=>$('tutorialValue').textContent=e.target.value;
 $('tutorialNext').onclick=()=>{
  const s=lessons[tutorial.stage];
@@ -308,7 +334,7 @@ function loop(t){
   if(tutorial.waiting){tutorial.acc+=frame*(tutorial.stage===0?.5:1);while(tutorial.acc>=DT&&tutorial.waiting){tutorial.acc-=DT;tutorialStep()}}
   draw(tutorial.balls);tutorialArrow();
  }else{
-  if(phase==='moving'){acc+=frame;while(acc>=DT&&phase==='moving'){acc-=DT;step()}}draw();
+  if(!replayConfirm&&phase==='moving'){acc+=frame;while(acc>=DT&&phase==='moving'){acc-=DT;step()}}draw();
  }
  requestAnimationFrame(loop);
 }
@@ -330,12 +356,15 @@ function countWeight(now){const p=duration?Math.min(1,(now-startAt)/duration):1,
 $('next').onclick=()=>{if(round>=5){setSeed(hash(String(Date.now())+String(Math.random())));$('challenge').style.display='none';round=0;score=0;$('modal').classList.add('hidden');newRound();return}$('modal').classList.add('hidden');newRound()};$('challengeBtn').onclick=async()=>{const url=new URL(location.href);url.search='';url.searchParams.set('seed',seed);url.searchParams.set('score',score);try{await navigator.clipboard.writeText(url.toString());toast('Challenge link copied!')}catch(e){prompt('Copy this challenge link:',url.toString())}};
 function toast(s){$('toast').textContent=s;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),1800)}
 const query=new URLSearchParams(location.search);if(query.has('seed'))setSeed(Number(query.get('seed')));else setSeed(hash(String(Date.now())));resizeCanvas();window.addEventListener('resize',handleResize);$('bestText').textContent=best;requestAnimationFrame(loop);
-const startHow=document.createElement('button');startHow.type='button';startHow.className='secondary start-how';startHow.textContent='How to play';startHow.onclick=beginTutorial;$('begin').after(startHow);
+const startHow=document.createElement('button');startHow.type='button';startHow.className='secondary start-how';startHow.textContent='How to play';startHow.onclick=requestTutorial;$('begin').after(startHow);
+for(const id of ['startCard','resultCard']){
+ const button=document.createElement('button');button.type='button';button.className='iconbtn replay-icon';button.textContent='?';button.setAttribute('aria-label','Replay tutorial');button.title='Replay tutorial';button.onclick=requestTutorial;$(id).append(button);
+}
 if(challengeScore!==null&&Number.isFinite(challengeScore)){
  const invite=document.createElement('p');invite.textContent='Challenge score to beat: '+challengeScore;$('startCard').querySelector('.how').before(invite);
 }
 let tutorialComplete=false;try{tutorialComplete=localStorage.getItem('heavyGuessTutorialComplete')==='1'}catch(e){}
-if(!tutorialComplete)beginTutorial();
+if(!tutorialComplete)beginTutorial(true);
 })();
 </script>
 </body>
